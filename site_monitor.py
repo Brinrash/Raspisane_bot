@@ -220,22 +220,55 @@ def scan_site_once(
             "Accept": "application/pdf,*/*;q=0.8",
             "Referer": final_page_url,
         }
-        # A new XLSX reference or a new parser version invalidates the old
-        # parse even if the PDF bytes are unchanged. Do not send HTTP validators
-        # for one scan so the source is downloaded and reparsed.
+        # A changed reference XLSX or parser version requires a fresh parse.
+        # Otherwise try HEAD first: many college-site attachments have no ETag,
+        # so a conditional GET alone still downloads the same PDF every cycle.
         reference_was_updated = previous.get("status") == "reference_changed"
         parser_version_matches = previous.get("parser_version") == PDF_PARSER_VERSION
         parser_was_updated = not parser_version_matches
-        if not force and not reference_was_updated and not parser_was_updated:
-            if previous.get("etag"):
-                headers["If-None-Match"] = str(previous["etag"])
-            if previous.get("last_modified"):
-                headers["If-Modified-Since"] = str(previous["last_modified"])
+        must_recheck = force or reference_was_updated or parser_was_updated
 
         response = None
         current_record: dict[str, Any] | None = None
         digest: str | None = None
         try:
+            if not must_recheck and previous.get("status") in {"processed", "failed"}:
+                head_response = None
+                try:
+                    head_response = session.head(
+                        url,
+                        headers=headers,
+                        timeout=(15, 30),
+                        allow_redirects=True,
+                    )
+                    if head_response.status_code < 400:
+                        head_etag = head_response.headers.get("ETag")
+                        head_modified = head_response.headers.get("Last-Modified")
+                        head_length = head_response.headers.get("Content-Length")
+                        old_etag = previous.get("etag")
+                        old_modified = previous.get("last_modified")
+                        old_length = previous.get("content_length")
+                        etag_matches = bool(head_etag and old_etag and head_etag == old_etag)
+                        modified_and_size_match = bool(
+                            head_modified and old_modified and head_modified == old_modified
+                            and head_length and old_length and str(head_length) == str(old_length)
+                        )
+                        if etag_matches or modified_and_size_match:
+                            unchanged += 1
+                            continue
+                except requests.RequestException:
+                    # Some hosts reject HEAD. Fall back to a normal GET.
+                    pass
+                finally:
+                    if head_response is not None:
+                        head_response.close()
+
+            if not must_recheck:
+                if previous.get("etag"):
+                    headers["If-None-Match"] = str(previous["etag"])
+                if previous.get("last_modified"):
+                    headers["If-Modified-Since"] = str(previous["last_modified"])
+
             response = session.get(url, headers=headers, timeout=(20, 90), stream=True, allow_redirects=True)
             if response.status_code == 304:
                 unchanged += 1
@@ -247,6 +280,7 @@ def scan_site_once(
                 "sha256": digest,
                 "etag": response.headers.get("ETag"),
                 "last_modified": response.headers.get("Last-Modified"),
+                "content_length": response.headers.get("Content-Length") or str(len(content)),
                 "filename": _filename_from_response(response, index),
                 "final_url": response.url,
                 "parser_version": PDF_PARSER_VERSION,
@@ -260,6 +294,10 @@ def scan_site_once(
                 continue
             if not force and not reference_was_updated and parser_version_matches and previous.get("sha256") == digest and previous.get("status") == "failed":
                 unchanged += 1
+                mark_site_file(
+                    state_path, url, record, status="failed",
+                    error=str(previous.get("error") or "previous parse failed"),
+                )
                 continue
 
             stem = Path(record["filename"]).stem
