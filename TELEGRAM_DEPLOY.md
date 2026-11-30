@@ -66,7 +66,10 @@ sudo chown -R telegrambot:telegrambot /opt/raspisanie-bot
 sudo -u telegrambot python3 -m venv /opt/raspisanie-bot/.venv
 sudo -u telegrambot /opt/raspisanie-bot/.venv/bin/pip install --upgrade pip
 sudo -u telegrambot /opt/raspisanie-bot/.venv/bin/pip install -r /opt/raspisanie-bot/requirements-telegram.txt
+sudo -u telegrambot /opt/raspisanie-bot/.venv/bin/python -m py_compile /opt/raspisanie-bot/telegram_bot.py
 ```
+
+Последняя команда проверяет синтаксис Python до запуска службы.
 
 ## 4. Настрой секреты Telegram-бота
 
