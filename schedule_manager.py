@@ -210,6 +210,7 @@ def merge_schedule_data(
         "date_from": incoming.get("date_from"),
         "date_to": incoming.get("date_to"),
         "changed_groups": len(changed_groups),
+        "changed_group_codes": sorted(changed_groups, key=lambda x: (len(x), x)),
         "changed_dates": sorted(changed_dates),
     })
     merged["update_history"] = history[-12:]
