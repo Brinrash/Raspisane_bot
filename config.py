@@ -57,6 +57,10 @@ SITE_PAGE_URL = os.getenv(
 ).strip()
 _site_interval = max(1, min(int(os.getenv("SITE_CHECK_INTERVAL_MINUTES", "15")), 60))
 SITE_CHECK_INTERVAL_MINUTES = _site_interval if 60 % _site_interval == 0 else 15
+_site_interval_after_update = max(1, min(int(os.getenv("SITE_CHECK_INTERVAL_AFTER_UPDATE_MINUTES", "30")), 60))
+SITE_CHECK_INTERVAL_AFTER_UPDATE_MINUTES = (
+    _site_interval_after_update if 60 % _site_interval_after_update == 0 else 30
+)
 SITE_CHECK_START_HOUR = max(0, min(int(os.getenv("SITE_CHECK_START_HOUR", "12")), 23))
 SITE_CHECK_END_HOUR = max(1, min(int(os.getenv("SITE_CHECK_END_HOUR", "24")), 24))
 if SITE_CHECK_START_HOUR >= SITE_CHECK_END_HOUR:
