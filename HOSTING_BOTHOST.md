@@ -63,6 +63,7 @@ WEBHOOK_SECRET=случайный_секрет_не_короче_5_символ�
 WEBHOOK_PATH=/webhook
 PORT=3000
 MAX_CA_BUNDLE=/app/certs/russian_trusted_root_ca_pem.crt
+SCHEDULE_API_KEY=случайный_секрет_минимум_32_символа
 MAX_UPLOAD_MB=20
 NOTIFY_USERS_ON_UPDATE=true
 SITE_MONITOR_ENABLED=true
@@ -149,3 +150,7 @@ MAX_WEBHOOK_URL=https://bot-1794144695-4093-brinrash.bothost.tech/webhook
 - `MAX_SOURCE_CHAT_ID` остаётся фильтром для пересланных публикаций; бот не получает от него доступ к истории чужого канала.
 - Не добавляй `data/` в Git. Для хранения используй `/app/data`.
 - Делай резервные копии `/app/data`, особенно `max_users.sqlite3`, `schedule.json` и `bell_schedule.json`.
+
+### Общий API расписания для отдельного Telegram-бота
+
+Если запускаешь дополнительного Telegram-бота на другом сервере, задай `SCHEDULE_API_KEY` в переменных Bothost. Он открывает только read-only endpoint `GET /api/v1/snapshot`; запросы без правильного заголовка `Authorization: Bearer <ключ>` отклоняются. Endpoint доступен в режиме MAX Webhook, когда HTTP-сервер Bothost уже запущен. Для отдельного Telegram-сервера используй тот же ключ в `SCHEDULE_API_KEY` и полный URL `https://<домен-Ботхост>/api/v1/snapshot`. Никогда не помещай этот ключ в GitHub.
