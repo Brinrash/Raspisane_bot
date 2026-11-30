@@ -22,7 +22,8 @@ from config import (
     MAX_WEBHOOK_URL, WEBHOOK_SECRET, WEBHOOK_PATH, PORT,
     MAX_USER_DB, NOTIFY_USERS_ON_UPDATE, SCHEDULE_JSON, SCHEDULE_XLSX, TIMEZONE,
     REFERENCE_DIR, SITE_ARCHIVE_DIR, SITE_MONITOR_ENABLED, SITE_PAGE_URL,
-    SITE_STATE_PATH, SITE_CHECK_INTERVAL_MINUTES, SITE_CHECK_START_HOUR, SITE_CHECK_END_HOUR,
+    SITE_STATE_PATH, SITE_CHECK_INTERVAL_MINUTES, SITE_CHECK_INTERVAL_AFTER_UPDATE_MINUTES,
+    SITE_CHECK_START_HOUR, SITE_CHECK_END_HOUR,
 )
 from bells import (
     bell_for_date, format_bells, load_bell_data, merge_bell_override,
@@ -35,7 +36,10 @@ from schedule_manager import import_schedule_file, load_schedule, prune_incoming
 from storage import UserStorage
 from parser import parse_xlsx
 from pdf_schedule import pdf_to_schedule
-from site_monitor import scan_site_once, mark_site_file, load_site_state, next_check_at, invalidate_site_cache
+from site_monitor import (
+    scan_site_once, mark_site_file, load_site_state, save_site_state,
+    next_check_at, invalidate_site_cache,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -61,6 +65,31 @@ def local_today() -> date:
     except ZoneInfoNotFoundError:
         logger.warning("Неизвестный часовой пояс %s; используется системная дата", TIMEZONE)
         return date.today()
+
+
+def current_site_check_interval() -> int:
+    """Use the fast interval until a site document for tomorrow was parsed."""
+    tomorrow = (local_today() + timedelta(days=1)).isoformat()
+    site_state = load_site_state(SITE_STATE_PATH)
+    if site_state.get("tomorrow_ready_date") == tomorrow:
+        return SITE_CHECK_INTERVAL_AFTER_UPDATE_MINUTES
+    return SITE_CHECK_INTERVAL_MINUTES
+
+
+def mark_tomorrow_ready(dates: list[str] | set[str] | tuple[str, ...]) -> bool:
+    """Persist that a valid timetable document contains tomorrow's date."""
+    tomorrow = (local_today() + timedelta(days=1)).isoformat()
+    if tomorrow not in {str(value) for value in dates}:
+        return False
+    site_state = load_site_state(SITE_STATE_PATH)
+    if site_state.get("tomorrow_ready_date") == tomorrow:
+        return False
+    site_state["tomorrow_ready_date"] = tomorrow
+    site_state["tomorrow_ready_at"] = local_now().isoformat(timespec="seconds")
+    save_site_state(SITE_STATE_PATH, site_state)
+    logger.info("Расписание на завтра (%s) опубликовано; интервал мониторинга снижен до %d мин.",
+                tomorrow, SITE_CHECK_INTERVAL_AFTER_UPDATE_MINUTES)
+    return True
 
 
 def remember_reference_xlsx(path: Path, original_name: str) -> Path | None:
@@ -471,6 +500,7 @@ class ScheduleMaxBot:
             source_name=original_name,
         )
         schedule = new_data
+        mark_tomorrow_ready(diff.get("changed_dates", []))
         if path.suffix.lower() == ".xlsx":
             remember_reference_xlsx(path, original_name)
         logger.info(
@@ -564,6 +594,8 @@ class ScheduleMaxBot:
         for document in result.get("documents", []):
             try:
                 diff = await self.apply_pdf_document(document, notify_users=False)
+                if not diff.get("out_of_window"):
+                    mark_tomorrow_ready(document.get("parsed", {}).get("dates", []))
                 for group_code in diff.get("changed_groups", []):
                     site_changes.setdefault(str(group_code), set()).update(diff.get("changed_dates", []))
                 mark_site_file(SITE_STATE_PATH, document["url"], document["record"], status="processed")
@@ -600,19 +632,21 @@ class ScheduleMaxBot:
         return {**result, "applied": applied, "failed": failed}
 
     async def site_monitor_forever(self) -> None:
-        """Run site checks at 00/15/30/45 each hour from 12:00 through 23:45."""
+        """Check often until tomorrow's timetable is published, then slow down."""
         if not SITE_MONITOR_ENABLED:
             logger.info("Автоматическая проверка сайта отключена через SITE_MONITOR_ENABLED")
             return
         logger.info(
-            "Мониторинг PDF включён: интервал=%d мин, окно=%02d:00–%02d:00, URL=%s",
-            SITE_CHECK_INTERVAL_MINUTES, SITE_CHECK_START_HOUR, SITE_CHECK_END_HOUR, SITE_PAGE_URL,
+            "Мониторинг PDF включён: базовый интервал=%d мин, после расписания на завтра=%d мин, окно=%02d:00–%02d:00, URL=%s",
+            SITE_CHECK_INTERVAL_MINUTES, SITE_CHECK_INTERVAL_AFTER_UPDATE_MINUTES,
+            SITE_CHECK_START_HOUR, SITE_CHECK_END_HOUR, SITE_PAGE_URL,
         )
         while True:
             now = local_now()
+            active_interval = current_site_check_interval()
             target = next_check_at(
                 now,
-                interval_minutes=SITE_CHECK_INTERVAL_MINUTES,
+                interval_minutes=active_interval,
                 start_hour=SITE_CHECK_START_HOUR,
                 end_hour=SITE_CHECK_END_HOUR,
             )
@@ -987,7 +1021,10 @@ class ScheduleMaxBot:
                 f"Успешно обработано URL: {processed}\n"
                 f"Ошибки последней обработки: {failed_files}\n"
                 f"Ожидает повторной сверки с XLSX: {pending_reference}\n"
-                f"Расписание проверок: каждые {SITE_CHECK_INTERVAL_MINUTES} мин. с {SITE_CHECK_START_HOUR:02d}:00 до {SITE_CHECK_END_HOUR:02d}:00",
+                f"Интервал сейчас: {current_site_check_interval()} мин. "
+                f"(обычный: {SITE_CHECK_INTERVAL_MINUTES}, после публикации на завтра: "
+                f"{SITE_CHECK_INTERVAL_AFTER_UPDATE_MINUTES} мин.)\n"
+                f"Окно проверок: {SITE_CHECK_START_HOUR:02d}:00–{SITE_CHECK_END_HOUR:02d}:00",
                 home_keyboard(),
             )
             return
