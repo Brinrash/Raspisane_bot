@@ -31,6 +31,7 @@ MAX_ADMIN_IDS = {
 MAX_SOURCE_CHAT_ID = os.getenv("MAX_SOURCE_CHAT_ID", "").strip()
 MAX_POLL_TIMEOUT = max(1, min(int(os.getenv("MAX_POLL_TIMEOUT", "60")), 90))
 MAX_CA_BUNDLE = os.getenv("MAX_CA_BUNDLE", "").strip()
+SCHEDULE_API_KEY = os.getenv("SCHEDULE_API_KEY", "").strip()
 MAX_WEBHOOK_URL = os.getenv("MAX_WEBHOOK_URL", "").strip()
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "").strip()
 WEBHOOK_PATH = os.getenv("WEBHOOK_PATH", "/webhook").strip() or "/webhook"
