@@ -274,7 +274,14 @@ def render_week(group_code: str, offset: int, schedule: dict[str, Any], bells: d
         return "\n".join(lines)
     for date_text in dates:
         day = date.fromisoformat(date_text)
-        lines.extend(["", render_day(group_code, day, schedule, bells).split("━━━━━━━━━━━━━━━━━━", 2)[-1].strip()])
+        weekday = ["ПОНЕДЕЛЬНИК", "ВТОРНИК", "СРЕДА", "ЧЕТВЕРГ", "ПЯТНИЦА", "СУББОТА", "ВОСКРЕСЕНЬЕ"][day.weekday()]
+        lines.extend(["", f"📅 {weekday} {day:%d.%m.%Y}", "━━━━━━━━━━━━━━━━━━"])
+        lessons = days.get(date_text) or []
+        if not lessons:
+            lines.append("На эту дату занятий в опубликованном расписании нет.")
+        else:
+            for lesson in sorted(lessons, key=lambda x: (int(x.get("pair") or 0), int(x.get("lesson_number") or 0))):
+                lines.extend(["", render_lesson(lesson, day, bells)])
     return "\n".join(lines)
 
 
