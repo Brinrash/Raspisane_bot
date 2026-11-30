@@ -1200,6 +1200,9 @@ async def main() -> None:
     if not MAX_BOT_TOKEN:
         raise RuntimeError("Не задан MAX_BOT_TOKEN. Открой .env и вставь API-токен MAX-бота.")
     schedule = load_schedule(SCHEDULE_XLSX, SCHEDULE_JSON, today=local_today())
+    # Resume the slower monitoring cadence after a restart when tomorrow's date
+    # is already present in the persisted schedule.
+    mark_tomorrow_ready(schedule.get("dates", []))
     bell_schedule = prune_bell_data(load_bell_data(BELL_JSON), local_today())
     save_bell_data(bell_schedule, BELL_JSON)
     prune_incoming_files(INCOMING_DIR, local_today())
