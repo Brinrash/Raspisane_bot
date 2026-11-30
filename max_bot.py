@@ -20,7 +20,7 @@ from config import (
     BELL_JSON, DATA_DIR, INCOMING_DIR, MAX_ADMIN_IDS, MAX_BOT_TOKEN, MAX_CA_BUNDLE,
     MAX_POLL_TIMEOUT, MAX_SOURCE_CHAT_ID, MAX_STATE_PATH, MAX_UPLOAD_BYTES,
     MAX_WEBHOOK_URL, WEBHOOK_SECRET, WEBHOOK_PATH, PORT,
-    MAX_USER_DB, NOTIFY_USERS_ON_UPDATE, SCHEDULE_JSON, SCHEDULE_XLSX, TIMEZONE,
+    MAX_USER_DB, NOTIFY_USERS_ON_UPDATE, SCHEDULE_JSON, SCHEDULE_XLSX, SCHEDULE_API_KEY, TIMEZONE,
     REFERENCE_DIR, SITE_ARCHIVE_DIR, SITE_MONITOR_ENABLED, SITE_PAGE_URL,
     SITE_STATE_PATH, SITE_CHECK_INTERVAL_MINUTES, SITE_CHECK_INTERVAL_AFTER_UPDATE_MINUTES,
     SITE_CHECK_START_HOUR, SITE_CHECK_END_HOUR,
@@ -1096,6 +1096,21 @@ class ScheduleMaxBot:
         async def health(_request: web.Request) -> web.Response:
             return web.json_response({"status": "ok", "service": "max-schedule-bot"})
 
+        async def schedule_snapshot(request: web.Request) -> web.Response:
+            """Read-only authenticated snapshot consumed by the separate Telegram bot."""
+            if not SCHEDULE_API_KEY:
+                return web.json_response({"error": "schedule_api_disabled"}, status=503)
+            supplied = request.headers.get("Authorization", "")
+            expected = f"Bearer {SCHEDULE_API_KEY}"
+            if not hmac.compare_digest(supplied, expected):
+                return web.json_response({"error": "unauthorized"}, status=401)
+            return web.json_response({
+                "schema_version": 1,
+                "generated_at": local_now().isoformat(timespec="seconds"),
+                "schedule": schedule,
+                "bells": bell_schedule,
+            })
+
         async def receive(request: web.Request) -> web.Response:
             supplied = request.headers.get("X-Max-Bot-Api-Secret", "")
             if not verify_webhook_secret(WEBHOOK_SECRET, supplied):
@@ -1137,6 +1152,7 @@ class ScheduleMaxBot:
 
         app = web.Application(client_max_size=2 * 1024 * 1024)
         app.router.add_get("/health", health)
+        app.router.add_get("/api/v1/snapshot", schedule_snapshot)
         app.router.add_post(WEBHOOK_PATH, receive)
         runner = web.AppRunner(app, access_log=None)
         await runner.setup()
