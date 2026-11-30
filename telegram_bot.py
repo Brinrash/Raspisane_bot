@@ -493,8 +493,15 @@ async def main() -> None:
                     await message.answer("Сначала выбери группу.", reply_markup=course_keyboard(schedule.get("groups", {})))
                 else:
                     await send_long(message, render_week(group, 1, schedule, bells), reply_markup=MAIN_MENU)
-            elif command in {"/bells"} or normalized == "⏰ звонки":
-                await send_long(message, render_bells(local_today(), bells), reply_markup=MAIN_MENU)
+            elif command == "/bells" or normalized == "⏰ звонки":
+                target_day = local_today()
+                if len(raw.split(maxsplit=1)) == 2:
+                    try:
+                        target_day = datetime.strptime(raw.split(maxsplit=1)[1], "%d.%m.%Y").date()
+                    except ValueError:
+                        await message.answer("Укажи дату в формате /bells 09.11.2026.", reply_markup=MAIN_MENU)
+                        return
+                await send_long(message, render_bells(target_day, bells), reply_markup=MAIN_MENU)
             elif normalized in {"⚙️ ещё", "/more"}:
                 await message.answer("Дополнительные действия:", reply_markup=MORE_MENU)
             elif command in {"/mygroup"} or normalized == "👤 моя группа":
@@ -510,7 +517,7 @@ async def main() -> None:
                 )
             elif command in {"/help"} or normalized == "ℹ️ помощь":
                 await message.answer(
-                    "Команды: /today, /tomorrow, /week, /prevweek, /nextweek, /group, /mygroup, /resetgroup, /bells.\n"
+                    "Команды: /today, /tomorrow, /week, /prevweek, /nextweek, /group, /mygroup, /resetgroup, /bells [дата].\n"
                     "Выбери группу один раз, затем используй кнопки меню.",
                     reply_markup=MORE_MENU,
                 )
