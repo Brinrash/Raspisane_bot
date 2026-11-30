@@ -12,3 +12,6 @@ data/schedule.xlsx
 data/references/*
 data/site_documents/*
 data/site_sync_state.json
+# Telegram bot secrets and local data
+.env.telegram
+telegram_data/
