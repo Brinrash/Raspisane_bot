@@ -68,6 +68,7 @@ NOTIFY_USERS_ON_UPDATE=true
 SITE_MONITOR_ENABLED=true
 SITE_PAGE_URL=https://spt-11.gosuslugi.ru/svedeniya-ob-obrazovatelnoy-organizatsii/dokumenty/raspisanie-zanyatiy-s-01092026-po-04092026.html
 SITE_CHECK_INTERVAL_MINUTES=15
+SITE_CHECK_INTERVAL_AFTER_UPDATE_MINUTES=30
 SITE_CHECK_START_HOUR=12
 SITE_CHECK_END_HOUR=24
 ```
@@ -76,7 +77,7 @@ SITE_CHECK_END_HOUR=24
 
 `WEBHOOK_SECRET` использует только латинские буквы, цифры, дефис и подчёркивание; длина 5–256 символов. Не публикуй его.
 
-Мониторинг сайта по умолчанию проверяет страницу четыре раза в час — каждые 15 минут с 12:00 до 23:45 по `TIMEZONE` (для техникума `Europe/Moscow`). `SITE_MONITOR_ENABLED=false` отключает автоматический сбор; `/site_status` показывает состояние, `/site_check` запускает ручную проверку страницы. Параметры `SITE_PAGE_URL`, `SITE_CHECK_INTERVAL_MINUTES`, `SITE_CHECK_START_HOUR` и `SITE_CHECK_END_HOUR` можно переопределить через переменные окружения. Нужны постоянные данные `/app/data`, потому что там хранятся отпечатки PDF и архив документов.
+Мониторинг сайта по умолчанию проверяет страницу каждые 15 минут с 12:00 до 23:45 по `TIMEZONE` (для техникума `Europe/Moscow`). После успешной обработки документа, содержащего расписание на завтра, интервал автоматически увеличивается до 30 минут (настраивается через `SITE_CHECK_INTERVAL_AFTER_UPDATE_MINUTES`). На следующие календарные сутки быстрый режим включается снова. `SITE_MONITOR_ENABLED=false` отключает автоматический сбор; `/site_status` показывает состояние, `/site_check` запускает ручную проверку страницы. Параметры `SITE_PAGE_URL`, `SITE_CHECK_INTERVAL_MINUTES`, `SITE_CHECK_INTERVAL_AFTER_UPDATE_MINUTES`, `SITE_CHECK_START_HOUR` и `SITE_CHECK_END_HOUR` можно переопределить через переменные окружения. Нужны постоянные данные `/app/data`, потому что там хранятся отпечатки PDF и архив документов.
 
 Недельные XLSX, отправленные администратором боту, сохраняются в `/app/data/references`. Они помогают восстановить однозначно обрезанные фрагменты PDF; а для недельного PDF с точно таким же диапазоном могут заполнить отсутствующие/сомнительные блоки группы и даты. Успешно распознанные блоки PDF не заменяются. Для дневных PDF-замен XLSX-fallback отключён: замена из PDF остаётся источником истины. Новая загрузка XLSX помечает обработанные PDF для повторного разбора на ближайшем цикле мониторинга.
 
