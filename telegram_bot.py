@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -311,6 +312,11 @@ def write_state(value: dict[str, Any]) -> None:
     temporary.replace(STATE_PATH)
 
 
+def bells_digest(value: dict[str, Any]) -> str:
+    payload = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 async def notification_loop(bot: Bot, api: ScheduleApiClient) -> None:
     state = read_state()
     try:
@@ -318,7 +324,9 @@ async def notification_loop(bot: Bot, api: ScheduleApiClient) -> None:
         latest_stamp = str(first_snapshot.get("schedule", {}).get("schedule_updated_at") or "")
         if not state.get("last_schedule_updated_at"):
             state["last_schedule_updated_at"] = latest_stamp
-            write_state(state)
+        if not state.get("last_bells_digest"):
+            state["last_bells_digest"] = bells_digest(first_snapshot.get("bells", {}))
+        write_state(state)
     except Exception:
         logger.exception("Не удалось получить начальное состояние общего расписания")
     while True:
@@ -358,6 +366,25 @@ async def notification_loop(bot: Bot, api: ScheduleApiClient) -> None:
                             logger.exception("Не удалось уведомить Telegram-пользователя %s", user_id)
                 state["last_schedule_updated_at"] = stamp
                 write_state(state)
+
+            current_bells_digest = bells_digest(snapshot.get("bells", {}))
+            previous_bells_digest = str(state.get("last_bells_digest") or "")
+            if previous_bells_digest and current_bells_digest != previous_bells_digest:
+                notified: set[int] = set()
+                for user_id, _group_code in storage.all_users():
+                    if user_id in notified:
+                        continue
+                    notified.add(user_id)
+                    try:
+                        await bot.send_message(
+                            user_id,
+                            "🔔 Изменилось расписание звонков. Открой раздел «Звонки», чтобы посмотреть актуальное время.",
+                            reply_markup=MAIN_MENU,
+                        )
+                    except Exception:
+                        logger.exception("Не удалось уведомить Telegram-пользователя %s об изменении звонков", user_id)
+            state["last_bells_digest"] = current_bells_digest
+            write_state(state)
         except asyncio.CancelledError:
             raise
         except Exception:
